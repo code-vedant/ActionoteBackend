@@ -1,25 +1,20 @@
-import {User} from "../models/user.models.js";
+import { User } from "../models/user.models.js";
+import { ApiError } from "./ApiError.js";
 
 const generateAccessAndRefreshToken = async (userId) => {
-    try {
-      const user = await User.findById(userId);
-      const accessToken = user.generateAccessToken();
-      const refreshToken = user.generateRefreshToken();
-  
-      user.refreshToken = refreshToken;
-      await user.save({ validateBeforeSave: false });
-  
-      return {
-        accessToken,
-        refreshToken,
-      };
-    } catch (error) {
-      throw new ApiError(
-        500,
-        "Something went wrong while generating access token and refresh token"
-      );
-    }
-  };
-  
+  const user = await User.findById(userId);
 
-export { generateAccessAndRefreshToken };  
+  if (!user) {
+    throw new ApiError(404, "User not found while generating tokens");
+  }
+
+  const accessToken = user.generateAccessToken();
+  const refreshToken = user.generateRefreshToken();
+
+  user.refreshToken = refreshToken;
+  await user.save({ validateBeforeSave: false });
+
+  return { accessToken, refreshToken };
+};
+
+export { generateAccessAndRefreshToken };

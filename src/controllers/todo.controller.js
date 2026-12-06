@@ -89,18 +89,26 @@ const editTodo = asyncHandler(async (req, res) => {
     throw new ApiError(400, "Invalid status provided. Expected a boolean.");
   }
 
+  const updates = {};
+  for (const [key, value] of Object.entries({
+    content,
+    priority,
+    dueDate,
+    tags,
+    description,
+    status,
+  })) {
+    if (value !== undefined) updates[key] = value;
+  }
+
+  if (status !== undefined) {
+    updates.completedAt = status ? new Date() : null;
+  }
+
   const updatedTodo = await Todo.findOneAndUpdate(
     { _id: todoId, owner: req.user._id },
-    {
-      content,
-      priority,
-      dueDate,
-      tags,
-      description,
-      status,
-      completedAt: status ? new Date() : null,
-    },
-    { new: true }
+    updates,
+    { new: true, runValidators: true }
   );
 
   if (!updatedTodo) {

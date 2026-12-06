@@ -1,17 +1,20 @@
-import dotenv from "dotenv"
-import connectDB from "./db/index.db.js"
-import { app } from "./app.js"
+import dotenv from "dotenv";
 
-dotenv.config({
-    path: './.env'
-})
+dotenv.config({ path: "./.env" });
 
-connectDB()
-.then(() => {
-    app.listen(process.env.PORT || 8000, () => {
-        console.log(` Server is running at port ${process.env.PORT},DB connected successfully`);
-    })
-})
-.catch((err) => {
-    console.log("MONGO db connection failed !!! ", err);
-})
+const [{ default: connectDB }, { app }] = await Promise.all([
+  import("./db/index.db.js"),
+  import("./app.js"),
+]);
+
+try {
+  await connectDB();
+
+  const port = Number(process.env.PORT) || 8000;
+  app.listen(port, () => {
+    console.log(`ActionNote API is running on port ${port}`);
+  });
+} catch (error) {
+  console.error("Failed to start ActionNote API:", error);
+  process.exit(1);
+}

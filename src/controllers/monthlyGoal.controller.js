@@ -40,12 +40,19 @@ export const getGoalsByMonth = asyncHandler(async (req, res) => {
 
 export const updateMonthlyGoal = asyncHandler(async (req, res) => {
   const { id } = req.params;
-  const updates = req.body;
+  const allowedFields = ["title", "description", "status", "month", "priority", "tags"];
+  const updates = Object.fromEntries(
+    Object.entries(req.body).filter(([key]) => allowedFields.includes(key))
+  );
+
+  if (Object.keys(updates).length === 0) {
+    throw new ApiError(400, "No valid fields provided for update.");
+  }
 
   const goal = await MonthlyGoal.findOneAndUpdate(
     { _id: id, owner: req.user._id },
     updates,
-    { new: true }
+    { new: true, runValidators: true }
   );
 
   if (!goal) {

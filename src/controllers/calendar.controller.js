@@ -4,24 +4,30 @@ import { ApiResponse } from "../utils/ApiResponse.js";
 import CalendarEvent from "../models/calendar.models.js";
 
 const saveCalendarEvent = asyncHandler(async (req, res) => {
-  try {
-    const { title, description, startDate, endDate } = req.body;
-    const userId = req.user._id;
+  const { title, description, startDate, endDate } = req.body;
 
-    const newEvent = new CalendarEvent({
-      title,
-      description,
-      startDate,
-      endDate,
-      userId,
-    });
-
-    const savedEvent = await newEvent.save();
-    res.status(201).json(new ApiResponse(201, savedEvent, "Event saved successfully."));
-  } catch (error) {
-    console.error("Error saving event:", error);
-    res.status(500).json(new ApiError(500, "Failed to save event"));
+  if (!title?.trim() || !description?.trim() || !startDate || !endDate) {
+    throw new ApiError(400, "Title, description, start date, and end date are required.");
   }
+
+  const start = new Date(startDate);
+  const end = new Date(endDate);
+
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) {
+    throw new ApiError(400, "A valid date range is required.");
+  }
+
+  const savedEvent = await CalendarEvent.create({
+    title: title.trim(),
+    description: description.trim(),
+    startDate: start,
+    endDate: end,
+    userId: req.user._id,
+  });
+
+  return res.status(201).json(
+    new ApiResponse(201, savedEvent, "Event saved successfully.")
+  );
 });
 
 const getUserCalendarEvents = asyncHandler(async (req, res) => {

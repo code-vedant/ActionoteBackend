@@ -4,11 +4,11 @@ const tagsSchema = new Schema({
     name: {
         type: String,
         required: true,
-        unique: true
+        trim: true
     },
     slug: {
         type: String,
-        unique: true
+        trim: true
     },
     color: {
         type: String,

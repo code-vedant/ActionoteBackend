@@ -11,11 +11,25 @@ const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
 const isProduction = process.env.NODE_ENV === "production";
 
-const registerUser = asyncHandler(async (req, res) => {
-  const { fullName, email, password } = req.body;
+const authCookieOptions = {
+  httpOnly: true,
+  secure: isProduction,
+  sameSite: isProduction ? "none" : "lax",
+  path: "/",
+};
 
-  if ([fullName, email, password].some((field) => field?.trim() === "")) {
-    throw new ApiError(400, "All fields are required");
+const normalizeEmail = (email) => email?.trim().toLowerCase();
+
+const registerUser = asyncHandler(async (req, res) => {
+  const { fullName, password } = req.body;
+  const email = normalizeEmail(req.body.email);
+
+  if (!fullName?.trim() || !email || !password) {
+    throw new ApiError(400, "Full name, email, and password are required");
+  }
+
+  if (password.length < 8) {
+    throw new ApiError(400, "Password must be at least 8 characters long");
   }
 
   const existedUser = await User.findOne({ email });
@@ -45,22 +59,20 @@ const registerUser = asyncHandler(async (req, res) => {
     throw new ApiError(500, "User creation failed");
   }
 
-  const options = {
-    httpOnly: true,
-    secure: isProduction,
-  };
+  const options = authCookieOptions;
 
   return res
     .status(201)
     .cookie("accessToken", accessToken, options)
     .cookie("refreshToken", refreshToken, options)
     .json(
-      new ApiResponse(201, { user: createdUser, accessToken, refreshToken }, "User registered successfully")
+      new ApiResponse(201, { user: createdUser }, "User registered successfully")
     );
 });
 
 const loginUser = asyncHandler(async (req, res) => {
-  const { email, password } = req.body;
+  const email = normalizeEmail(req.body.email);
+  const { password } = req.body;
 
   if (!email || !password) {
     throw new ApiError(400, "Email and password are required");
@@ -82,16 +94,13 @@ const loginUser = asyncHandler(async (req, res) => {
 
   const loggedInUser = await User.findById(user._id).select("-password -refreshToken");
 
-  const options = {
-    httpOnly: true,
-    secure: isProduction,
-  };
+  const options = authCookieOptions;
 
   return res
     .status(200)
     .cookie("accessToken", accessToken, options)
     .cookie("refreshToken", refreshToken, options)
-    .json(new ApiResponse(200, { user: loggedInUser, accessToken, refreshToken }, "User logged in successfully"));
+    .json(new ApiResponse(200, { user: loggedInUser }, "User logged in successfully"));
 });
 
 const logoutUser = asyncHandler(async (req, res) => {
@@ -101,10 +110,7 @@ const logoutUser = asyncHandler(async (req, res) => {
 
   await User.findByIdAndUpdate(req.user._id, { $set: { refreshToken: undefined } }, { new: true });
 
-  const options = {
-    httpOnly: true,
-    secure: isProduction,
-  };
+  const options = authCookieOptions;
 
   return res
     .status(200)
@@ -114,7 +120,7 @@ const logoutUser = asyncHandler(async (req, res) => {
 });
 
 const refreshAccessToken = asyncHandler(async (req, res) => {
-  const incomingRefreshToken = req.cookies.refreshToken || req.body.refreshToken;
+  const incomingRefreshToken = req.cookies?.refreshToken || req.body.refreshToken;
 
   if (!incomingRefreshToken) {
     throw new ApiError(401, "Unauthorized request");
@@ -130,16 +136,13 @@ const refreshAccessToken = asyncHandler(async (req, res) => {
 
     const { accessToken, refreshToken } = await generateAccessAndRefreshToken(user._id);
 
-    const options = {
-      httpOnly: true,
-      secure: isProduction,
-    };
+    const options = authCookieOptions;
 
     return res
       .status(200)
       .cookie("accessToken", accessToken, options)
       .cookie("refreshToken", refreshToken, options)
-      .json(new ApiResponse(200, { accessToken, refreshToken }, "Access token refreshed"));
+      .json(new ApiResponse(200, {}, "Access token refreshed"));
   } catch (error) {
     console.error(error);
     throw new ApiError(401, error?.message || "Invalid refresh token");
@@ -161,8 +164,13 @@ const googleLogin = asyncHandler(async (req, res) => {
       throw new ApiError(401, "Invalid Google token");
     }
 
-    const { name, email, picture } = ticket.getPayload();
+    const { name, email: googleEmail, picture, email_verified: emailVerified } = ticket.getPayload();
 
+    if (!googleEmail || !emailVerified) {
+      throw new ApiError(401, "Google account email is not verified");
+    }
+
+    const email = normalizeEmail(googleEmail);
     let user = await User.findOne({ email });
 
     if (!user) {
@@ -171,16 +179,15 @@ const googleLogin = asyncHandler(async (req, res) => {
 
     const { accessToken, refreshToken } = await generateAccessAndRefreshToken(user._id);
 
-    const options = {
-      httpOnly: true,
-      secure: isProduction,
-    };
+    const options = authCookieOptions;
+
+    const safeUser = await User.findById(user._id).select("-password -refreshToken");
 
     return res
       .status(200)
       .cookie("accessToken", accessToken, options)
       .cookie("refreshToken", refreshToken, options)
-      .json(new ApiResponse(200, { user, accessToken, refreshToken }, "Google login successful"));
+      .json(new ApiResponse(200, { user: safeUser }, "Google login successful"));
   } catch (error) {
     console.error(error);
     throw new ApiError(401, "Google login failed");
@@ -190,37 +197,50 @@ const googleLogin = asyncHandler(async (req, res) => {
 const changeCurrentPassword = asyncHandler(async (req, res) => {
   const { oldPassword, newPassword } = req.body;
 
-  const user = await User.findById(req.user._id);
-  const isPasswordCorrect = await user.isPasswordCorrect(oldPassword);
+  if (!oldPassword || !newPassword || newPassword.length < 8) {
+    throw new ApiError(400, "Current password and a new password of at least 8 characters are required");
+  }
 
+  const user = await User.findById(req.user._id);
+  if (!user?.password) {
+    throw new ApiError(400, "This account does not have a password. Use your sign-in provider.");
+  }
+
+  const isPasswordCorrect = await user.isPasswordCorrect(oldPassword);
   if (!isPasswordCorrect) {
-    throw new ApiError(400, "Invalid Password");
+    throw new ApiError(400, "Invalid current password");
   }
 
   user.password = newPassword;
-  await user.save({ validateBeforeSave: false });
+  user.refreshToken = undefined;
+  await user.save();
 
-  return res.status(200).json(new ApiResponse(200, {}, "Password Changed Successfully"));
+  return res
+    .status(200)
+    .clearCookie("accessToken", authCookieOptions)
+    .clearCookie("refreshToken", authCookieOptions)
+    .json(new ApiResponse(200, {}, "Password changed. Please sign in again."));
 });
 
 const getCurrentUser = asyncHandler(async (req, res) => {
-  const user = await User.findById(req.user._id).select("-password");
+  const user = await User.findById(req.user._id).select("-password -refreshToken");
 
   return res.status(200).json(new ApiResponse(200, user, "Current user fetched successfully"));
 });
 
 const updateAccountsDetails = asyncHandler(async (req, res) => {
-  const { fullName, email } = req.body;
+  const { fullName } = req.body;
+  const email = normalizeEmail(req.body.email);
 
-  if (!fullName || !email) {
-    throw new ApiError(401, "All fields are required");
+  if (!fullName?.trim() || !email) {
+    throw new ApiError(400, "Full name and email are required");
   }
 
   const user = await User.findByIdAndUpdate(
     req.user._id,
-    { $set: { fullName, email } },
-    { new: true }
-  ).select("-password");
+    { $set: { fullName: fullName.trim(), email } },
+    { new: true, runValidators: true }
+  ).select("-password -refreshToken");
 
   return res.status(200).json(new ApiResponse(200, user, "Account details updated successfully"));
 });
@@ -241,7 +261,7 @@ const updateUserAvatar = asyncHandler(async (req, res) => {
     req.user._id,
     { avatar: avatar.url },
     { new: true }
-  ).select("-password");
+  ).select("-password -refreshToken");
 
   return res.status(200).json(new ApiResponse(200, user, "Avatar updated successfully"));
 });
@@ -253,7 +273,7 @@ const getUserById = asyncHandler(async (req, res) => {
     throw new ApiError(400, "userId is required");
   }
 
-  const user = await User.findById(userId).select("-password");
+  const user = await User.findById(userId).select("-password -refreshToken");
 
   if (!user) {
     throw new ApiError(404, "User not found");

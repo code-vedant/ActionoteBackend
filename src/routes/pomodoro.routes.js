@@ -1,9 +1,9 @@
-import express from 'express';
-import { createPomodoro } from '../controllers/pomodoro.controller.js';
+import { Router } from "express";
+import { createPomodoro } from "../controllers/pomodoro.controller.js";
+import { verifyJWT } from "../middlewares/auth.middlewares.js";
 
-const router = express.Router();
+const router = Router();
 
-// Route to create a new Pomodoro session
-router.post('/', createPomodoro);
+router.post("/", verifyJWT, createPomodoro);
 
 export default router;

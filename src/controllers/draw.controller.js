@@ -53,10 +53,11 @@ const updateDrawing = asyncHandler(async (req, res) => {
   const updateData = { updatedAt: new Date() };
   updateData.drawing = processBase64Drawing(drawing).toString("base64");
 
-  const updatedDrawing = await Draw.findByIdAndUpdate(drawId, updateData, {
-    new: true,
-    runValidators: true,
-  });
+  const updatedDrawing = await Draw.findOneAndUpdate(
+    { _id: drawId, creator: req.user._id },
+    updateData,
+    { new: true, runValidators: true }
+  );
 
   if (!updatedDrawing) {
     throw new ApiError(404, "Drawing not found.");
