@@ -28,6 +28,7 @@ const MonthlyGoalSchema = new Schema(
       enum: ["low", "medium", "high"],
       default: "medium",
     },
+    taskIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "Todo" }],
     tags: [
       {
         type: mongoose.Schema.Types.ObjectId,

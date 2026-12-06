@@ -20,9 +20,11 @@ const TodoSchema = new Schema(
       enum: ["low", "medium", "high"],
       default: "medium",
     },
-    dueDate: {
-      type: Date,
-    },
+    dueDate: { type: Date },
+    scheduledStart: { type: Date },
+    scheduledEnd: { type: Date },
+    goalIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "MonthlyGoal" }],
+    noteIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "Note" }],
     tags: {
       type: [String],
       default: [],

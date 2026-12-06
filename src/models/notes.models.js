@@ -14,6 +14,7 @@ const notesSchema = new Schema(
       type: Schema.Types.ObjectId,
       ref: 'Tag',
     }],
+    linkedTodo: { type: Schema.Types.ObjectId, ref: "Todo", default: null },
     owner: {
       type: Schema.Types.ObjectId,
       ref: 'User',

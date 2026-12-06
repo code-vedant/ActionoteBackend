@@ -7,6 +7,7 @@ const PomodoroSchema = new Schema({
     ref: 'User',
     required: true
   },
+  task: { type: mongoose.Schema.Types.ObjectId, ref: 'Todo', default: null },
   title: {
     type: String,
     required: true,
