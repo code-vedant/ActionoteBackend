@@ -15,6 +15,22 @@ const TodoSchema = new Schema(
       type: Boolean,
       default: false,
     },
+    workflowStatus: {
+      type: String,
+      enum: ["todo", "in_progress", "done"],
+      default: "todo",
+    },
+    order: { type: Number, default: 0 },
+    subtasks: [{
+      title: { type: String, required: true, trim: true },
+      completed: { type: Boolean, default: false },
+    }],
+    recurrence: {
+      frequency: { type: String, enum: ["none", "daily", "weekly", "monthly"], default: "none" },
+      interval: { type: Number, default: 1, min: 1, max: 30 },
+      nextRunAt: { type: Date, default: null },
+      seriesId: { type: mongoose.Schema.Types.ObjectId, default: null },
+    },
     priority: {
       type: String,
       enum: ["low", "medium", "high"],

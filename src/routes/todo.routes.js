@@ -6,6 +6,9 @@ import {
   editTodo,
   deleteTodo,
   getAgenda,
+  getAllTodos,
+  searchWorkspace,
+  getProductivityAnalytics,
 } from "../controllers/todo.controller.js";
 import { verifyJWT } from "../middlewares/auth.middlewares.js";
 
@@ -15,6 +18,9 @@ const router = Router();
 router.post("/add", verifyJWT, addTodo);
 
 router.get("/agenda", verifyJWT, getAgenda);
+router.get("/all", verifyJWT, getAllTodos);
+router.get("/search", verifyJWT, searchWorkspace);
+router.get("/analytics", verifyJWT, getProductivityAnalytics);
 
 // Route to get all to-dos for a specific date
 router.get("/by-date", verifyJWT, getTodosByDate);

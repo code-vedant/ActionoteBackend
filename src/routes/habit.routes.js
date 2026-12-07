@@ -1,0 +1,10 @@
+import { Router } from "express";
+import { verifyJWT } from "../middlewares/auth.middlewares.js";
+import { listHabits, createHabit, checkInHabit, archiveHabit } from "../controllers/habit.controller.js";
+const router = Router();
+router.use(verifyJWT);
+router.get("/", listHabits);
+router.post("/", createHabit);
+router.patch("/:habitId/check-in", checkInHabit);
+router.delete("/:habitId", archiveHabit);
+export default router;
